@@ -44,8 +44,6 @@ NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thố
 
 ## 📞 Hỗ trợ
 
-Nếu có bất kỳ lỗi nào, vui lòng liên hệ hỗ trợ tại [thesieutoc.net](https://thesieutoc.net).
+Tham gia [Discord hỗ trợ AnNgTv](https://discord.gg/5KvDH4UJcZ) để báo lỗi, hỏi đáp và thảo luận về các repository, mod và plugin.
 
-[Discord](@an26_09_)
-
-[Phở Bò](https://facebook.com/anngtvvn)
+Nhà cung cấp API: [thesieutoc.net](https://thesieutoc.net).
