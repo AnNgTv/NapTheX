@@ -90,7 +90,7 @@ public class ChatMenu implements Listener {
         }
     }
 
-    private void showBankInfo(Player player, int amount) {
+    private String urlEncode(String value) {\n        try { return URLEncoder.encode(value, "UTF-8"); }\n        catch (java.io.UnsupportedEncodingException ignored) { return value; }\n    }\n\n    private void showBankInfo(Player player, int amount) {
         FileConfiguration config = NapTheX.getInstance().getConfig();
         String bank = config.getString("bank-transfer.bank-name", "");
         String account = config.getString("bank-transfer.account-number", "");
@@ -105,8 +105,8 @@ public class ChatMenu implements Listener {
         String qrUrl = template.replace("{bank}", bank)
                 .replace("{account}", account)
                 .replace("{amount}", String.valueOf(amount))
-                .replace("{content}", URLEncoder.encode(content, StandardCharsets.UTF_8))
-                .replace("{accountHolder}", URLEncoder.encode(holder, StandardCharsets.UTF_8));
+                .replace("{content}", urlEncode(content))
+                .replace("{accountHolder}", urlEncode(holder));
 
         for (String line : config.getStringList("bank_info")) {
             player.sendMessage(line.replace("{bank}", bank)
