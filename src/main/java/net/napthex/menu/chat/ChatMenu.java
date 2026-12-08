@@ -1,8 +1,11 @@
 package net.napthex.menu.chat;
 
 import net.napthex.NapTheX;
-import net.napthex.config.Language;
+import net.napthex.api.Card;
 import net.napthex.api.NapTheXAPI;
+import net.napthex.config.Language;
+import net.napthex.utils.Task;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -10,97 +13,117 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 
-import java.util.HashMap;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ChatMenu implements Listener {
-    private static final HashMap<String, String> prompt = new HashMap<>();
-    private static final HashMap<UUID, Boolean> promptBank = new HashMap<>();
+    private static final Map<UUID, String> cardPrompts = new ConcurrentHashMap<>();
+    private static final Map<UUID, Boolean> bankPrompts = new ConcurrentHashMap<>();
 
     public static void prompt(Player player) {
-        prompt.put(player.getUniqueId().toString(), "seri");
+        cardPrompts.put(player.getUniqueId(), "seri");
         player.sendMessage(Language.get("chat_nhap_seri"));
     }
 
     public static void setPromptBank(Player player) {
-        promptBank.put(player.getUniqueId(), true);
+        if (!NapTheX.getInstance().getConfig().getBoolean("bank-transfer.enable", false)) {
+            player.sendMessage("§cNạp ngân hàng hiện đang tắt.");
+            return;
+        }
+        bankPrompts.put(player.getUniqueId(), true);
+        player.sendMessage("§eNhập số tiền muốn nạp. Gõ 'huy' để hủy.");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void chat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
-        String message = event.getMessage();
+        UUID id = player.getUniqueId();
+        if (!cardPrompts.containsKey(id) && !bankPrompts.containsKey(id)
+                && !event.getMessage().equalsIgnoreCase("huy")) return;
 
+        event.setCancelled(true);
+        final String message = event.getMessage();
+        Bukkit.getScheduler().runTask(NapTheX.getInstance(), () -> handlePrompt(player, id, message));
+    }
+
+    private void handlePrompt(Player player, UUID id, String message) {
+        if (!player.isOnline()) return;
         if (message.equalsIgnoreCase("huy")) {
-            if (prompt.containsKey(player.getUniqueId().toString()) || promptBank.containsKey(player.getUniqueId())) {
-                prompt.remove(player.getUniqueId().toString());
-                promptBank.remove(player.getUniqueId());
-                player.sendMessage(Language.get("nap_the_huy"));
-                event.setCancelled(true);
-            }
+            boolean hadPrompt = cardPrompts.remove(id) != null || bankPrompts.remove(id) != null;
+            if (hadPrompt) player.sendMessage(Language.get("nap_the_huy"));
             return;
         }
 
-        // Xử lý nhập số tiền nạp Bank
-        if (promptBank.containsKey(player.getUniqueId())) {
-            event.setCancelled(true);
-            promptBank.remove(player.getUniqueId());
+        if (bankPrompts.remove(id) != null) {
             try {
-                int amount = Integer.parseInt(message);
-                if (amount <= 0) throw new NumberValueException();
-                
+                int amount = Integer.parseInt(message.trim());
+                if (amount <= 0 || amount > NapTheX.getInstance().getConfig()
+                        .getInt("bank-transfer.max-amount", 5000000)) throw new NumberFormatException();
                 showBankInfo(player, amount);
-            } catch (Exception e) {
+            } catch (NumberFormatException ex) {
                 player.sendMessage(Language.get("bank_invalid_amount"));
             }
             return;
         }
 
-        // Logic xử lý nạp thẻ qua chat
-        if (prompt.containsKey(player.getUniqueId().toString())) {
-            event.setCancelled(true);
-            String step = prompt.get(player.getUniqueId().toString());
-            net.napthex.api.Card card = NapTheXAPI.getPromptCard(player);
-
-            if (step.equalsIgnoreCase("seri")) {
-                card.cardSerial(message);
-                prompt.put(player.getUniqueId().toString(), "pin");
-                player.sendMessage(Language.get("chat_nhap_pin"));
-            } else if (step.equalsIgnoreCase("pin")) {
-                card.cardPin(message);
-                prompt.remove(player.getUniqueId().toString());
-                NapTheXAPI.removePromptCard(player);
-                
-                player.sendMessage(Language.get("nap_the_dang_xu_ly"));
-                net.napthex.utils.Task.async(() -> NapTheXAPI.processCard(player, card));
-            }
+        String step = cardPrompts.get(id);
+        if (step == null) return;
+        Card card = NapTheXAPI.getPromptCard(player);
+        if (card == null) {
+            cardPrompts.remove(id);
+            player.sendMessage("§cPhiên nạp thẻ đã hết hạn. Hãy thử lại.");
             return;
+        }
+        if ("seri".equalsIgnoreCase(step)) {
+            card.cardSerial(message);
+            cardPrompts.put(id, "pin");
+            player.sendMessage(Language.get("chat_nhap_pin"));
+        } else if ("pin".equalsIgnoreCase(step)) {
+            card.cardPin(message);
+            cardPrompts.remove(id);
+            NapTheXAPI.removePromptCard(player);
+            player.sendMessage(Language.get("nap_the_dang_xu_ly"));
+            Task.async(() -> NapTheXAPI.processCard(player, card));
         }
     }
 
     private void showBankInfo(Player player, int amount) {
         FileConfiguration config = NapTheX.getInstance().getConfig();
-        String bank = config.getString("bank-transfer.bank-name");
-        String account = config.getString("bank-transfer.account-number");
-        String holder = config.getString("bank-transfer.account-holder");
-        String content = config.getString("bank-transfer.content-prefix") + " " + player.getName();
-        
-        String qrUrl = config.getString("bank-transfer.qr-template")
-                .replace("{bank}", bank)
+        String bank = config.getString("bank-transfer.bank-name", "");
+        String account = config.getString("bank-transfer.account-number", "");
+        String holder = config.getString("bank-transfer.account-holder", "");
+        String prefix = config.getString("bank-transfer.content-prefix", "NAP");
+        if (bank.isEmpty() || account.isEmpty() || holder.isEmpty()) {
+            player.sendMessage("§cQuản trị viên chưa cấu hình đầy đủ thông tin ngân hàng.");
+            return;
+        }
+        String content = prefix + " " + player.getName();
+        String template = config.getString("bank-transfer.qr-template", "");
+        String qrUrl = template.replace("{bank}", bank)
                 .replace("{account}", account)
                 .replace("{amount}", String.valueOf(amount))
-                .replace("{content}", content)
-                .replace("{accountHolder}", holder);
+                .replace("{content}", URLEncoder.encode(content, StandardCharsets.UTF_8))
+                .replace("{accountHolder}", URLEncoder.encode(holder, StandardCharsets.UTF_8));
 
-        for (String msg : NapTheX.getInstance().getConfig().getStringList("bank_info")) {
-            player.sendMessage(msg.replace("{bank}", bank)
+        for (String line : config.getStringList("bank_info")) {
+            player.sendMessage(line.replace("{bank}", bank)
                     .replace("{account}", account)
                     .replace("{holder}", holder)
                     .replace("{amount}", String.valueOf(amount))
                     .replace("{content}", content)
                     .replace("{qr_url}", qrUrl));
         }
+        if (config.getStringList("bank_info").isEmpty()) {
+            player.sendMessage("§eNgân hàng: §f" + bank);
+            player.sendMessage("§eSố tài khoản: §f" + account);
+            player.sendMessage("§eChủ tài khoản: §f" + holder);
+            player.sendMessage("§eSố tiền: §f" + amount);
+            player.sendMessage("§eNội dung chuyển khoản: §f" + content);
+            player.sendMessage("§7QR: §f" + qrUrl);
+            player.sendMessage("§cLưu ý: chuyển khoản chưa được tự động xác nhận nếu chưa tích hợp webhook ngân hàng.");
+        }
     }
-    
-    private static class NumberValueException extends Exception {}
 }
