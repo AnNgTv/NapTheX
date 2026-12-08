@@ -25,20 +25,16 @@ public class MySQL implements DatabaseType {
         hikariConfig.addDataSourceProperty("cachePrepStmts", "true");
         hikariConfig.addDataSourceProperty("prepStmtCacheSize", "250");
         hikariConfig.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
-
         dataSource = new HikariDataSource(hikariConfig);
 
-        try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement()) {
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement()) {
             stmt.executeUpdate("CREATE TABLE IF NOT EXISTS napthex_logs (" +
                     "id INT AUTO_INCREMENT PRIMARY KEY," +
-                    "player VARCHAR(64)," +
-                    "amount INT," +
-                    "type VARCHAR(32)," +
-                    "serial VARCHAR(64)," +
-                    "pin VARCHAR(64)," +
-                    "status VARCHAR(32)," +
-                    "date TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+                    "player VARCHAR(64), amount INT, type VARCHAR(32)," +
+                    "serial VARCHAR(64) NULL, pin VARCHAR(64) NULL," +
+                    "status VARCHAR(32), date TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+            // Existing installations may contain sensitive values from older versions.
+            stmt.executeUpdate("UPDATE napthex_logs SET serial = NULL, pin = NULL");
         } catch (SQLException e) {
             e.printStackTrace();
         }
@@ -48,13 +44,11 @@ public class MySQL implements DatabaseType {
     public void writeLog(Player player, Card card) {
         try (Connection conn = dataSource.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(
-                     "INSERT INTO napthex_logs (player, amount, type, serial, pin, status) VALUES (?, ?, ?, ?, ?, ?)")) {
+                     "INSERT INTO napthex_logs (player, amount, type, status) VALUES (?, ?, ?, ?)")) {
             pstmt.setString(1, player.getName());
             pstmt.setInt(2, card.cardPrice());
             pstmt.setString(3, card.cardType());
-            pstmt.setString(4, card.cardSerial());
-            pstmt.setString(5, card.cardPin());
-            pstmt.setString(6, "SUCCESS");
+            pstmt.setString(4, "SUCCESS");
             pstmt.executeUpdate();
         } catch (SQLException e) {
             e.printStackTrace();
@@ -64,13 +58,10 @@ public class MySQL implements DatabaseType {
     @Override
     public int getPlayerTotalCharged(Player player) {
         try (Connection conn = dataSource.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(
-                     "SELECT SUM(amount) FROM napthex_logs WHERE player = ?")) {
+             PreparedStatement pstmt = conn.prepareStatement("SELECT SUM(amount) FROM napthex_logs WHERE player = ?")) {
             pstmt.setString(1, player.getName());
             try (ResultSet rs = pstmt.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
+                if (rs.next()) return rs.getInt(1);
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -81,15 +72,10 @@ public class MySQL implements DatabaseType {
     @Override
     public List<Transaction> transactions() {
         List<Transaction> list = new ArrayList<>();
-        try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement();
+        try (Connection conn = dataSource.getConnection(); Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT player, amount, date FROM napthex_logs")) {
-            while (rs.next()) {
-                list.add(new Transaction(rs.getString("player"), rs.getInt("amount"), rs.getTimestamp("date")));
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+            while (rs.next()) list.add(new Transaction(rs.getString("player"), rs.getInt("amount"), rs.getTimestamp("date")));
+        } catch (SQLException e) { e.printStackTrace(); }
         return list;
     }
 
@@ -102,20 +88,14 @@ public class MySQL implements DatabaseType {
             pstmt.setTimestamp(1, new Timestamp(start.getTime()));
             pstmt.setTimestamp(2, new Timestamp(end.getTime()));
             try (ResultSet rs = pstmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(new Transaction(rs.getString("player"), rs.getInt("amount"), rs.getTimestamp("date")));
-                }
+                while (rs.next()) list.add(new Transaction(rs.getString("player"), rs.getInt("amount"), rs.getTimestamp("date")));
             }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+        } catch (SQLException e) { e.printStackTrace(); }
         return list;
     }
 
     @Override
     public void disable() {
-        if (dataSource != null && !dataSource.isClosed()) {
-            dataSource.close();
-        }
+        if (dataSource != null && !dataSource.isClosed()) dataSource.close();
     }
 }
