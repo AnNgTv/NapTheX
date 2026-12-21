@@ -29,7 +29,7 @@ public final class TSTI {
 
         if (card.cardPrice() <= 0 || card.cardType().isEmpty()
                 || card.SERIAL().isEmpty() || card.PIN().isEmpty()) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Thông tin thẻ không hợp lệ)");
+            send(player, Language.get("nap_the_that_bai") + " (Thông tin thẻ không hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
@@ -38,7 +38,7 @@ public final class TSTI {
             Debug.write("Submitting card transaction", card);
         }
 
-        player.sendMessage(Language.get("nap_the_dang_xu_ly"));
+        send(player, Language.get("nap_the_dang_xu_ly"));
 
         JsonObject response = requestCardTransaction(
                 Config.APIKey(), Config.APISecret(), card.cardType(),
@@ -49,7 +49,7 @@ public final class TSTI {
         }
 
         if (response == null || !response.has("status") || response.get("status").isJsonNull()) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Không nhận được phản hồi hợp lệ)");
+            send(player, Language.get("nap_the_that_bai") + " (Không nhận được phản hồi hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
@@ -58,7 +58,7 @@ public final class TSTI {
         try {
             status = response.get("status").getAsString();
         } catch (RuntimeException ex) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Trạng thái phản hồi không hợp lệ)");
+            send(player, Language.get("nap_the_that_bai") + " (Trạng thái phản hồi không hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
@@ -67,14 +67,14 @@ public final class TSTI {
         if (!"00".equals(status)) {
             String message = response.has("msg") && !response.get("msg").isJsonNull()
                     ? response.get("msg").getAsString() : "Nhà cung cấp từ chối giao dịch.";
-            player.sendMessage(Language.get("nap_the_that_bai") + " " + message);
+            send(player, Language.get("nap_the_that_bai") + " " + message);
             NapTheXAPI.removePromptCard(player);
             return;
         }
 
         JsonElement transactionElement = response.get("transaction_id");
         if (transactionElement == null || transactionElement.isJsonNull()) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Thiếu mã giao dịch)");
+            send(player, Language.get("nap_the_that_bai") + " (Thiếu mã giao dịch)");
             NapTheX.getInstance().getLogger().warning("[NapTheX] Provider accepted a card but omitted transaction_id; manual reconciliation is required.");
             NapTheXAPI.removePromptCard(player);
             return;
@@ -82,7 +82,7 @@ public final class TSTI {
 
         String transId = transactionElement.getAsString().trim();
         if (!transId.matches("[A-Za-z0-9_-]{1,120}")) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Mã giao dịch không hợp lệ)");
+            send(player, Language.get("nap_the_that_bai") + " (Mã giao dịch không hợp lệ)");
             NapTheX.getInstance().getLogger().warning("[NapTheX] Provider returned an invalid transaction id.");
             NapTheXAPI.removePromptCard(player);
             return;
@@ -90,7 +90,7 @@ public final class TSTI {
 
         Long previous = transactionsInSystem.putIfAbsent(transId, System.currentTimeMillis());
         if (previous != null) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Giao dịch trùng lặp)");
+            send(player, Language.get("nap_the_that_bai") + " (Giao dịch trùng lặp)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
@@ -158,5 +158,10 @@ public final class TSTI {
                     + ex.getClass().getSimpleName());
             return null;
         }
+    }
+    private static void send(Player player, String message) {
+        Task.sync(() -> {
+            if (player.isOnline()) player.sendMessage(message);
+        });
     }
 }
