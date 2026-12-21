@@ -31,7 +31,7 @@ public class QueueCardStatus {
         }
     }
 
-    public void init() {
+    public void shutdown() {\n        isInit = false;\n        queue.clear();\n        uniqueCards.clear();\n    }\n\n    public void init() {
         if (isInit || !Config.callBack() || Config.customURL()) return;
         isInit = true;
         Task.async(() -> {
