@@ -1,6 +1,6 @@
 # NapTheX - Plugin Nạp Thẻ Cho Minecraft Server
 
-NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thống nạp thẻ từ [thesieutoc.net](https://thesieutoc.net). Plugin hỗ trợ nhiều loại thẻ cào, ngân hàng (VietQR) và hệ thống phần thưởng linh hoạt.
+NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thống nạp thẻ từ các trang web gạch thẻ. Plugin hỗ trợ nhiều loại thẻ cào, ngân hàng (VietQR) và hệ thống phần thưởng linh hoạt.
 
 ## ✨ Tính năng chính
 
@@ -16,7 +16,7 @@ NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thố
 
 1. Tải plugin về và bỏ vào thư mục `plugins` của server.
 2. Khởi động lại server để tạo file cấu hình.
-3. Mở `config.yml` và nhập `API Key` & `API Secret` từ [thesieutoc.net](https://thesieutoc.net).
+3. Mở `config.yml` và nhập `API Key` & `API Secret` từ trang gạch thẻ.
 4. Cấu hình các lệnh phần thưởng trong `config.yml` và mốc nạp trong `milestone.yml`.
 5. Sử dụng `/ntx reload` để cập nhật cấu hình.
 
@@ -46,4 +46,4 @@ NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thố
 
 Tham gia [Discord hỗ trợ AnNgTv](https://discord.gg/5KvDH4UJcZ) để báo lỗi, hỏi đáp và thảo luận về các repository, mod và plugin.
 
-Nhà cung cấp API: [thesieutoc.net](https://thesieutoc.net).
+Nhà cung cấp API: (trang web gạch thẻ mà bạn dùng).
