@@ -1,5 +1,6 @@
 package net.napthex.internal;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.napthex.NapTheX;
 import net.napthex.api.Card;
@@ -10,108 +11,152 @@ import net.napthex.config.Language;
 import net.napthex.utils.Debug;
 import net.napthex.utils.Task;
 import net.napthex.utils.Utils;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.text.MessageFormat;
-import java.util.HashMap;
+import java.net.URLEncoder;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
-public class TSTI {
-    private static final HashMap<String, Long> trongHeThong = new HashMap<>();
+public final class TSTI {
+    private static final ConcurrentMap<String, Long> transactionsInSystem = new ConcurrentHashMap<>();
+
+    private TSTI() {
+    }
 
     public static void processCard(Player player, Card card) {
-        if (card.cardPrice() <= 0 || card.cardType().isEmpty() || card.SERIAL().isEmpty() || card.PIN().isEmpty()) {
-            String errorMsg = "";
-            if (card.cardPrice() <= 0) errorMsg += " (Price <= 0)";
-            if (card.cardType().isEmpty()) errorMsg += " (Type empty)";
-            if (card.SERIAL().isEmpty()) errorMsg += " (Serial empty)";
-            if (card.PIN().isEmpty()) errorMsg += " (Pin empty)";
+        if (card == null || player == null) return;
 
-            player.sendMessage(Language.get("nap_the_that_bai") + errorMsg);
+        if (card.cardPrice() <= 0 || card.cardType().isEmpty()
+                || card.SERIAL().isEmpty() || card.PIN().isEmpty()) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Thông tin thẻ không hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
 
         if (Config.debug()) {
-            Debug.write("Gui the len API", card);
+            Debug.write("Submitting card transaction", card);
         }
 
         player.sendMessage(Language.get("nap_the_dang_xu_ly"));
 
-        String apiKey = Config.APIKey();
-        String apiSecret = Config.APISecret();
-        
-        JsonObject response = requestCardTransaction(apiKey, apiSecret, card.cardType(), card.cardPrice(), card.SERIAL(), card.PIN());
+        JsonObject response = requestCardTransaction(
+                Config.APIKey(), Config.APISecret(), card.cardType(),
+                card.cardPrice(), card.SERIAL(), card.PIN());
 
         if (Config.debug()) {
-            Debug.write("API Response: " + (response != null ? response.toString() : "null"), card);
+            Debug.write("Card provider response received: " + (response == null ? "empty" : "JSON"), card);
         }
 
-        if (response == null) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Null response)");
+        if (response == null || !response.has("status") || response.get("status").isJsonNull()) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Không nhận được phản hồi hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
 
-        String status = response.get("status").getAsString();
-        if (status.equals("2")) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " " + response.get("msg").getAsString());
+        String status;
+        try {
+            status = response.get("status").getAsString();
+        } catch (RuntimeException ex) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Trạng thái phản hồi không hợp lệ)");
             NapTheXAPI.removePromptCard(player);
             return;
         }
 
-        if (!status.equals("00")) {
-            player.sendMessage(Language.get("nap_the_that_bai"));
-            player.sendMessage("§c" + response.get("msg").getAsString());
-        }
-
-        if (!response.has("transaction_id")) {
-            if (response.has("msg")) {
-                player.sendMessage(Language.get("nap_the_that_bai") + " " + response.get("msg").getAsString());
-            } else {
-                player.sendMessage(Language.get("nap_the_that_bai") + " (No TransID)");
-                Debug.write("No transaction_id in response: " + response.toString(), card);
-            }
+        // Only an explicit provider acceptance may enter the status queue.
+        if (!"00".equals(status)) {
+            String message = response.has("msg") && !response.get("msg").isJsonNull()
+                    ? response.get("msg").getAsString() : "Nhà cung cấp từ chối giao dịch.";
+            player.sendMessage(Language.get("nap_the_that_bai") + " " + message);
             NapTheXAPI.removePromptCard(player);
             return;
         }
 
-        String transId = response.get("transaction_id").getAsString();
+        JsonElement transactionElement = response.get("transaction_id");
+        if (transactionElement == null || transactionElement.isJsonNull()) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Thiếu mã giao dịch)");
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Provider accepted a card but omitted transaction_id; manual reconciliation is required.");
+            NapTheXAPI.removePromptCard(player);
+            return;
+        }
+
+        String transId = transactionElement.getAsString().trim();
+        if (!transId.matches("[A-Za-z0-9_-]{1,120}")) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Mã giao dịch không hợp lệ)");
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Provider returned an invalid transaction id.");
+            NapTheXAPI.removePromptCard(player);
+            return;
+        }
+
+        Long previous = transactionsInSystem.putIfAbsent(transId, System.currentTimeMillis());
+        if (previous != null) {
+            player.sendMessage(Language.get("nap_the_that_bai") + " (Giao dịch trùng lặp)");
+            NapTheXAPI.removePromptCard(player);
+            return;
+        }
+
         card.transID(transId);
+        String randomMD5 = response.has("randomMD5") && !response.get("randomMD5").isJsonNull()
+                ? response.get("randomMD5").getAsString() : Utils.randomMD5();
 
-        if (trongHeThong.containsKey(transId)) {
-            player.sendMessage(Language.get("nap_the_that_bai") + " (Duplicate TransID)");
-            return;
-        }
-
-        String randomMD5 = response.has("randomMD5") ? response.get("randomMD5").getAsString() : Utils.randomMD5();
-        trongHeThong.put(transId, System.currentTimeMillis());
-        
-        // Finalize transaction
-        Task.sync(() -> {
-            org.bukkit.Bukkit.getPluginManager().callEvent(new net.napthex.event.PlayerCardProcessEvent(
-                    player, card.SERIAL(), card.PIN(), card.cardType(), card.cardPrice(), randomMD5, System.currentTimeMillis()
-            ));
-        });
+        Task.sync(() -> Bukkit.getPluginManager().callEvent(
+                new net.napthex.event.PlayerCardProcessEvent(
+                        player, card.SERIAL(), card.PIN(), card.cardType(),
+                        card.cardPrice(), randomMD5, System.currentTimeMillis())));
 
         NapTheXAPI.removePromptCard(player);
         NapTheX.getInstance().getQueueCardStatus().addQueue(card);
     }
 
-    private static JsonObject requestCardTransaction(String apiKey, String apiSecret, String type, int amount, String serial, String pin) {
-        String urlTemplate = "http://vnpt.thesieutoc.net/API/transaction?APIkey={0}&APIsecret={1}&mathe={2}&seri={3}&type={4}&menhgia={5}";
-        String url = MessageFormat.format(urlTemplate, apiKey, apiSecret, pin, serial, type, String.valueOf(CardPrice.getPrice(amount).getId()));
-        
-        String randomMD5 = Utils.randomMD5();
-        if (Config.customURL()) {
-            String customUrl = Config.customURLValue();
-            url = MessageFormat.format(customUrl, apiKey, apiSecret, pin, serial, type, String.valueOf(amount), randomMD5);
+    private static JsonObject requestCardTransaction(String apiKey, String apiSecret,
+                                                       String type, int amount,
+                                                       String serial, String pin) {
+        if (apiKey == null || apiKey.trim().isEmpty()
+                || apiSecret == null || apiSecret.trim().isEmpty()) {
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Card provider credentials are not configured.");
+            return null;
         }
-        
-        url = url.replace("\"", "");
-        JsonObject json = Utils.fetchJsonResponse(url);
-        if (json != null) {
-            json.addProperty("randomMD5", randomMD5);
+
+        String url;
+        try {
+            String endpoint = "https://vnpt.thesieutoc.net/API/transaction";
+            if (Config.customURL()) {
+                endpoint = Config.customURLValue();
+                if (endpoint == null || !endpoint.trim().toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
+                    NapTheX.getInstance().getLogger().warning("[NapTheX] Custom card API URL must use HTTPS.");
+                    return null;
+                }
+            }
+
+            String randomMD5 = Utils.randomMD5();
+            String encodedKey = URLEncoder.encode(apiKey, "UTF-8");
+            String encodedSecret = URLEncoder.encode(apiSecret, "UTF-8");
+            String encodedPin = URLEncoder.encode(pin, "UTF-8");
+            String encodedSerial = URLEncoder.encode(serial, "UTF-8");
+            String encodedType = URLEncoder.encode(type, "UTF-8");
+            String priceId = String.valueOf(CardPrice.getPrice(amount).getId());
+
+            if (Config.customURL()) {
+                url = java.text.MessageFormat.format(endpoint,
+                        encodedKey, encodedSecret, encodedPin, encodedSerial,
+                        encodedType, URLEncoder.encode(String.valueOf(amount), "UTF-8"),
+                        URLEncoder.encode(randomMD5, "UTF-8"));
+            } else {
+                url = endpoint + "?APIkey=" + encodedKey
+                        + "&APIsecret=" + encodedSecret
+                        + "&mathe=" + encodedPin
+                        + "&seri=" + encodedSerial
+                        + "&type=" + encodedType
+                        + "&menhgia=" + URLEncoder.encode(priceId, "UTF-8");
+            }
+
+            JsonObject json = Utils.fetchJsonResponse(url);
+            if (json != null) json.addProperty("randomMD5", randomMD5);
+            return json;
+        } catch (Exception ex) {
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Could not prepare the card provider request: "
+                    + ex.getClass().getSimpleName());
+            return null;
         }
-        return json;
     }
 }
