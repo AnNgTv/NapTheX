@@ -14,7 +14,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,19 +51,26 @@ public class ChatMenu implements Listener {
     private void handlePrompt(Player player, UUID id, String message) {
         if (!player.isOnline()) return;
         if (message.equalsIgnoreCase("huy")) {
-            boolean hadPrompt = cardPrompts.remove(id) != null || bankPrompts.remove(id) != null;
-            if (hadPrompt) player.sendMessage(Language.get("nap_the_huy"));
+            boolean hadPrompt = cardPrompts.remove(id) != null;
+            hadPrompt = bankPrompts.remove(id) != null || hadPrompt;
+            if (hadPrompt) {
+                NapTheXAPI.removePromptCard(player);
+                player.sendMessage(Language.get("nap_the_huy"));
+            }
             return;
         }
 
-        if (bankPrompts.remove(id) != null) {
+        if (bankPrompts.containsKey(id)) {
             try {
                 int amount = Integer.parseInt(message.trim());
-                if (amount <= 0 || amount > NapTheX.getInstance().getConfig()
-                        .getInt("bank-transfer.max-amount", 5000000)) throw new NumberFormatException();
+                int maxAmount = NapTheX.getInstance().getConfig()
+                        .getInt("bank-transfer.max-amount", 5000000);
+                if (amount <= 0 || amount > maxAmount) throw new NumberFormatException();
+                bankPrompts.remove(id);
                 showBankInfo(player, amount);
             } catch (NumberFormatException ex) {
                 player.sendMessage(Language.get("bank_invalid_amount"));
+                player.sendMessage("§7Nhập lại số tiền hoặc gõ 'huy' để hủy.");
             }
             return;
         }
@@ -78,11 +84,19 @@ public class ChatMenu implements Listener {
             return;
         }
         if ("seri".equalsIgnoreCase(step)) {
-            card.cardSerial(message);
+            if (message.trim().isEmpty() || message.length() > 64) {
+                player.sendMessage("§cSerial không hợp lệ. Vui lòng nhập lại.");
+                return;
+            }
+            card.cardSerial(message.trim());
             cardPrompts.put(id, "pin");
             player.sendMessage(Language.get("chat_nhap_pin"));
         } else if ("pin".equalsIgnoreCase(step)) {
-            card.cardPin(message);
+            if (message.trim().isEmpty() || message.length() > 64) {
+                player.sendMessage("§cMã thẻ không hợp lệ. Vui lòng nhập lại.");
+                return;
+            }
+            card.cardPin(message.trim());
             cardPrompts.remove(id);
             NapTheXAPI.removePromptCard(player);
             player.sendMessage(Language.get("nap_the_dang_xu_ly"));
@@ -90,7 +104,15 @@ public class ChatMenu implements Listener {
         }
     }
 
-    private String urlEncode(String value) {\n        try { return URLEncoder.encode(value, "UTF-8"); }\n        catch (java.io.UnsupportedEncodingException ignored) { return value; }\n    }\n\n    private void showBankInfo(Player player, int amount) {
+    private String urlEncode(String value) {
+        try {
+            return URLEncoder.encode(value, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException ignored) {
+            return value;
+        }
+    }
+
+    private void showBankInfo(Player player, int amount) {
         FileConfiguration config = NapTheX.getInstance().getConfig();
         String bank = config.getString("bank-transfer.bank-name", "");
         String account = config.getString("bank-transfer.account-number", "");
@@ -106,7 +128,8 @@ public class ChatMenu implements Listener {
                 .replace("{account}", account)
                 .replace("{amount}", String.valueOf(amount))
                 .replace("{content}", urlEncode(content))
-                .replace("{accountHolder}", urlEncode(holder));
+                .replace("{accountHolder}", urlEncode(holder))
+                .replace("{accountName}", urlEncode(holder));
 
         for (String line : config.getStringList("bank_info")) {
             player.sendMessage(line.replace("{bank}", bank)
