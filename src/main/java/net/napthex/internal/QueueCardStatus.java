@@ -11,7 +11,7 @@ import net.napthex.utils.Utils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
-import java.text.MessageFormat;
+import java.net.URLEncoder;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,11 +23,11 @@ public class QueueCardStatus {
     private volatile boolean isInit = false;
 
     public void addQueue(Card card) {
-        if (!Config.callBack() || Config.customURL()) return;
+        if (card == null || !Config.callBack() || Config.customURL()) return;
         if (uniqueCards.add(card.internalID())) {
             card.setProcessCooldown(System.currentTimeMillis() + 10000L);
             queue.offer(card);
-            if (Config.debug()) Debug.write("Add card to queue waiting for results", card);
+            if (Config.debug()) Debug.write("Added accepted card to status queue", card);
         }
     }
 
@@ -36,67 +36,106 @@ public class QueueCardStatus {
         isInit = true;
         Task.async(() -> {
             while (isInit && !Thread.currentThread().isInterrupted()) {
+                Card currentCard = null;
                 try {
-                    Card card = queue.poll();
-                    if (card == null) {
-                        Thread.sleep(1000);
+                    currentCard = queue.poll();
+                    if (currentCard == null) {
+                        Thread.sleep(1000L);
                         continue;
                     }
-                    if (card.getProcessCooldown() > System.currentTimeMillis()) {
-                        queue.offer(card);
-                        Thread.sleep(1000);
+
+                    if (currentCard.getProcessCooldown() > System.currentTimeMillis()) {
+                        queue.offer(currentCard);
+                        Thread.sleep(500L);
                         continue;
                     }
-                    card.setProcessCooldown(System.currentTimeMillis() + 10000L);
-                    JsonObject response = fetchCardStatus(Config.APIKey(), Config.APISecret(), card.transID());
-                    if (response == null || !response.has("status")) {
-                        queue.offer(card);
+
+                    currentCard.setProcessCooldown(System.currentTimeMillis() + 10000L);
+                    JsonObject response = fetchCardStatus(
+                            Config.APIKey(), Config.APISecret(), currentCard.transID());
+
+                    if (response == null || !response.has("status") || response.get("status").isJsonNull()) {
+                        queue.offer(currentCard);
+                        Thread.sleep(1000L);
                         continue;
                     }
+
                     String status = response.get("status").getAsString();
                     if ("-9".equals(status)) {
-                        if (card.retry() >= 30) uniqueCards.remove(card.internalID());
-                        else {
-                            card.retry(card.retry() + 1);
-                            queue.offer(card);
+                        if (currentCard.retry() >= 30) {
+                            final Card timedOut = currentCard;
+                            uniqueCards.remove(timedOut.internalID());
+                            Task.sync(() -> {
+                                Player online = Bukkit.getPlayerExact(timedOut.player());
+                                if (online != null) {
+                                    online.sendMessage("§cKhông thể xác minh trạng thái thẻ sau nhiều lần kiểm tra. Vui lòng liên hệ quản trị viên và cung cấp mã giao dịch.");
+                                }
+                            });
+                        } else {
+                            currentCard.retry(currentCard.retry() + 1);
+                            queue.offer(currentCard);
                         }
                         continue;
                     }
+
                     if ("-10".equals(status)) {
-                        Player online = Bukkit.getPlayerExact(card.player());
-                        if (online != null) online.sendMessage(Language.get("nap_the_that_bai"));
-                        card.callbackMessage("that bai");
-                        uniqueCards.remove(card.internalID());
+                        final Card rejected = currentCard;
+                        uniqueCards.remove(rejected.internalID());
+                        Task.sync(() -> {
+                            Player online = Bukkit.getPlayerExact(rejected.player());
+                            if (online != null) online.sendMessage(Language.get("nap_the_that_bai"));
+                        });
                         continue;
                     }
+
                     if ("00".equals(status)) {
-                        if (card.cardPrice() <= 0) {
-                            Bukkit.getLogger().warning("[NapTheX] Approved card has no valid amount.");
-                            uniqueCards.remove(card.internalID());
+                        if (currentCard.cardPrice() <= 0) {
+                            Bukkit.getLogger().warning("[NapTheX] Approved card has no valid amount; manual review is required.");
+                            uniqueCards.remove(currentCard.internalID());
                             continue;
                         }
-                        Player online = Bukkit.getPlayerExact(card.player());
-                        if (online == null) {
-                            NapTheX.getInstance().getOffline().add(card);
-                        } else {
-                            online.sendMessage(MessageFormat.format(Language.get("nap_the_thanh_cong"), card.cardPrice()));
-                            chargeSuccess(online, card);
-                        }
-                        uniqueCards.remove(card.internalID());
-                    } else {
-                        queue.offer(card);
+
+                        final Card approved = currentCard;
+                        Task.sync(() -> {
+                            Player online = Bukkit.getPlayerExact(approved.player());
+                            if (online == null) {
+                                NapTheX.getInstance().getOffline().add(approved);
+                            } else {
+                                online.sendMessage(java.text.MessageFormat.format(
+                                        Language.get("nap_the_thanh_cong"), approved.cardPrice()));
+                                chargeSuccess(online, approved);
+                            }
+                        });
+                        uniqueCards.remove(approved.internalID());
+                        continue;
                     }
+
+                    // Unknown states are pending, not successful. Keep checking them.
+                    queue.offer(currentCard);
+                    Thread.sleep(1000L);
                 } catch (InterruptedException ex) {
+                    if (currentCard != null) queue.offer(currentCard);
                     Thread.currentThread().interrupt();
+                    break;
                 } catch (Exception ex) {
-                    Bukkit.getLogger().warning("[NapTheX] Card status check failed: " + ex.getClass().getSimpleName());
+                    // Do not silently lose a transaction on a temporary API/database error.
+                    if (currentCard != null) queue.offer(currentCard);
+                    Bukkit.getLogger().warning("[NapTheX] Card status check failed: "
+                            + ex.getClass().getSimpleName());
+                    try {
+                        Thread.sleep(2000L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
-        }, 0, 20);
+        });
     }
 
     public void chargeSuccess(Player player, Card card) {
-        List<String> commands = NapTheX.getInstance().getConfig().getStringList("card.command." + card.cardPrice());
+        List<String> commands = NapTheX.getInstance().getConfig()
+                .getStringList("card.command." + card.cardPrice());
         if (commands.isEmpty()) {
             Bukkit.getLogger().warning("[NapTheX] No rewards configured for price: " + card.cardPrice());
         } else {
@@ -104,19 +143,33 @@ public class QueueCardStatus {
                 for (String cmd : commands) Utils.dispatchCommand(player, cmd);
             });
         }
+
         if (NapTheX.getDatabase() != null) {
             NapTheX.getDatabase().writeLog(player, card);
             int totalCharged = NapTheX.getDatabase().getPlayerTotalCharged(player);
             Task.sync(() -> Bukkit.getPluginManager().callEvent(
-                    new net.napthex.event.PlayerCardChargedEvent(player, card.cardType(), card.cardPrice(), totalCharged)));
+                    new net.napthex.event.PlayerCardChargedEvent(
+                            player, card.cardType(), card.cardPrice(), totalCharged)));
         }
         card.callbackMessage("thanh cong");
     }
 
     private JsonObject fetchCardStatus(String apiKey, String apiSecret, String transId) {
-        String url = MessageFormat.format(
-                "https://thesieutoc.net/API/get_status_card.php?APIkey={0}&APIsecret={1}&transaction_id={2}",
-                apiKey, apiSecret, transId);
-        return Utils.fetchJsonResponse(url);
+        if (apiKey == null || apiKey.trim().isEmpty()
+                || apiSecret == null || apiSecret.trim().isEmpty()
+                || transId == null || !transId.matches("[A-Za-z0-9_-]{1,120}")) {
+            return null;
+        }
+        try {
+            String url = "https://thesieutoc.net/API/get_status_card.php?APIkey="
+                    + URLEncoder.encode(apiKey, "UTF-8")
+                    + "&APIsecret=" + URLEncoder.encode(apiSecret, "UTF-8")
+                    + "&transaction_id=" + URLEncoder.encode(transId, "UTF-8");
+            return Utils.fetchJsonResponse(url);
+        } catch (Exception ex) {
+            Bukkit.getLogger().warning("[NapTheX] Could not prepare card status request: "
+                    + ex.getClass().getSimpleName());
+            return null;
+        }
     }
 }
