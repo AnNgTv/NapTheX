@@ -2,10 +2,15 @@ package net.napthex.api;
 
 import net.napthex.internal.TSTI;
 import org.bukkit.entity.Player;
-import java.util.HashMap;
 
-public class NapTheXAPI {
-    private static final HashMap<String, Card> promptCard = new HashMap<>();
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
+public final class NapTheXAPI {
+    private static final ConcurrentMap<String, Card> promptCard = new ConcurrentHashMap<>();
+
+    private NapTheXAPI() {
+    }
 
     public static void processCard(Player player, Card card) {
         TSTI.processCard(player, card);
@@ -13,17 +18,21 @@ public class NapTheXAPI {
 
     public static Card getPromptCard(Player player) {
         String uuid = player.getUniqueId().toString();
-        if (!promptCard.containsKey(uuid)) {
-            promptCard.put(uuid, new Card().player(player.getName()));
-        }
-        return promptCard.get(uuid);
+        Card current = promptCard.get(uuid);
+        if (current != null) return current;
+
+        Card created = new Card().player(player.getName());
+        Card previous = promptCard.putIfAbsent(uuid, created);
+        return previous == null ? created : previous;
     }
 
     public static void updatePromptCard(Player player, Card card) {
-        promptCard.put(player.getUniqueId().toString(), card);
+        if (player != null && card != null) {
+            promptCard.put(player.getUniqueId().toString(), card);
+        }
     }
 
     public static void removePromptCard(Player player) {
-        promptCard.remove(player.getUniqueId().toString());
+        if (player != null) promptCard.remove(player.getUniqueId().toString());
     }
 }
