@@ -7,70 +7,102 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigInteger;
-import java.net.CookieHandler;
-import java.net.CookieManager;
-import java.net.CookiePolicy;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
 
-public class Utils {
+public final class Utils {
+    private Utils() {
+    }
+
     public static String randomMD5() {
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
-            String s = String.valueOf(System.currentTimeMillis() + FNum.randomInt(0, 999999));
-            md.update(s.getBytes("UTF-8"));
-            byte[] digest = md.digest();
+            String value = String.valueOf(System.nanoTime()) + FNum.randomInt(0, 999999);
+            byte[] digest = md.digest(value.getBytes(StandardCharsets.UTF_8));
             BigInteger bigInt = new BigInteger(1, digest);
-            StringBuilder sb = new StringBuilder(bigInt.toString(16));
-            while (sb.length() < 32) {
-                sb.insert(0, "0");
-            }
-            return sb.toString();
-        } catch (Exception e) {
+            StringBuilder result = new StringBuilder(bigInt.toString(16));
+            while (result.length() < 32) result.insert(0, "0");
+            return result.toString();
+        } catch (Exception ex) {
             return "";
         }
     }
 
     public static JsonObject fetchJsonResponse(String urlStr) {
+        HttpURLConnection connection = null;
         try {
-            CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
             URL url = new URL(urlStr);
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setDoInput(true);
-            conn.setConnectTimeout(60000);
-            conn.setReadTimeout(60000);
+            if (!"https".equalsIgnoreCase(url.getProtocol())) {
+                NapTheX.getInstance().getLogger().warning("[NapTheX] Refused a non-HTTPS provider request.");
+                return null;
+            }
 
-            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-            String response = reader.lines().collect(Collectors.joining());
-            reader.close();
-            conn.disconnect();
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(15000);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", "NapTheX/1.0");
 
-            return new JsonParser().parse(response).getAsJsonObject();
-        } catch (Exception e) {
-            e.printStackTrace();
+            int status = connection.getResponseCode();
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream() : connection.getErrorStream();
+            if (status < 200 || status >= 300 || stream == null) {
+                NapTheX.getInstance().getLogger().warning(
+                        "[NapTheX] Provider returned HTTP " + status + ".");
+                return null;
+            }
+
+            StringBuilder response = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    response.append(line);
+                    if (response.length() > 65536) {
+                        NapTheX.getInstance().getLogger().warning("[NapTheX] Provider response exceeded the size limit.");
+                        return null;
+                    }
+                }
+            }
+
+            return new JsonParser().parse(response.toString()).getAsJsonObject();
+        } catch (Exception ex) {
+            // Do not print the URL: it contains provider credentials and card data.
+            NapTheX.getInstance().getLogger().warning(
+                    "[NapTheX] Provider request failed: " + ex.getClass().getSimpleName());
             return null;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
     public static void dispatchCommand(Player player, String command) {
         Task.sync(() -> {
-            String type = command.replaceAll("(?ium)^(player:|op:|console:|)(.*)$", "$1").replace(":", "").toLowerCase();
-            String cmd = command.replaceAll("(?ium)^(player:|op:|console:|)(.*)$", "$2").replaceAll("(?ium)([{]Player[}])", player.getName());
-            
+            String type = command.replaceAll("(?ium)^(player:|op:|console:|)(.*)$", "$1")
+                    .replace(":", "").toLowerCase();
+            String cmd = command.replaceAll("(?ium)^(player:|op:|console:|)(.*)$", "$2")
+                    .replaceAll("(?ium)([{]Player[}])", player.getName());
+
             switch (type) {
                 case "op":
-                    boolean isOp = player.isOp();
+                    boolean wasOp = player.isOp();
                     try {
                         player.setOp(true);
                         player.performCommand(cmd);
                     } finally {
-                        player.setOp(isOp);
+                        player.setOp(wasOp);
                     }
                     break;
                 case "player":
@@ -85,22 +117,18 @@ public class Utils {
         });
     }
 
-    public static LinkedHashMap<Integer, String> sortByComparator(Map<String, Integer> unsortMap, final boolean order, int limit) {
+    public static LinkedHashMap<Integer, String> sortByComparator(
+            Map<String, Integer> unsortMap, final boolean order, int limit) {
         List<Map.Entry<String, Integer>> list = new LinkedList<>(unsortMap.entrySet());
-        list.sort((o1, o2) -> {
-            if (order) {
-                return o1.getValue().compareTo(o2.getValue());
-            } else {
-                return o2.getValue().compareTo(o1.getValue());
-            }
-        });
+        list.sort((left, right) -> order
+                ? left.getValue().compareTo(right.getValue())
+                : right.getValue().compareTo(left.getValue()));
 
         LinkedHashMap<Integer, String> sortedMap = new LinkedHashMap<>();
-        int i = 1;
+        int index = 1;
         for (Map.Entry<String, Integer> entry : list) {
-            if (i > limit) break;
-            sortedMap.put(i, entry.getKey());
-            i++;
+            if (index > limit) break;
+            sortedMap.put(index++, entry.getKey());
         }
         return sortedMap;
     }
