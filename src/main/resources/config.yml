@@ -40,6 +40,17 @@ bank-transfer:
   # Link API tạo mã QR (VietQR)
   # {bank}, {account}, {amount}, {content} là các biến tự động
   qr-template: "https://img.vietqr.io/image/{bank}-{account}-compact2.jpg?amount={amount}&addInfo={content}&accountName={accountHolder}"
+  max-amount: 5000000
+
+# Hiển thị hướng dẫn nạp. QR hiện là ảnh URL, chưa có webhook xác nhận giao dịch.
+bank_info:
+  - "§eNgân hàng: §f{bank}"
+  - "§eSố tài khoản: §f{account}"
+  - "§eChủ tài khoản: §f{holder}"
+  - "§eSố tiền: §f{amount} VND"
+  - "§eNội dung chuyển khoản: §f{content}"
+  - "§7Mã QR: §f{qr_url}"
+  - "§cChỉ chuyển khoản khi thông tin khớp. Hệ thống chưa tự động xác nhận tiền."
 
 # Chấp nhận nạp các loại thẻ được liệt kê bên dưới, nếu bạn không muốn member nạp thẻ nào thì xóa cái đó đi
 card:

@@ -4,6 +4,7 @@ import net.napthex.NapTheX;
 import net.napthex.api.Card;
 import net.napthex.database.DatabaseType;
 import net.napthex.utils.Transaction;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -16,28 +17,30 @@ import java.util.List;
 
 public class Flatfile implements DatabaseType {
     private final File file;
-    private FileConfiguration config;
+    private final FileConfiguration config;
 
     public Flatfile() {
-        this.file = new File(NapTheX.getInstance().getDataFolder(), "naptheomoc.yml");
+        file = new File(NapTheX.getInstance().getDataFolder(), "naptheomoc.yml");
         if (!file.exists()) {
-            try {
-                file.createNewFile();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            try { file.createNewFile(); } catch (IOException e) { e.printStackTrace(); }
         }
-        this.config = YamlConfiguration.loadConfiguration(file);
+        config = YamlConfiguration.loadConfiguration(file);
+        ConfigurationSection logs = config.getConfigurationSection("logs");
+        if (logs != null) {
+            for (String key : logs.getKeys(false)) {
+                config.set("logs." + key + ".serial", null);
+                config.set("logs." + key + ".pin", null);
+            }
+            save();
+        }
     }
 
     @Override
     public void writeLog(Player player, Card card) {
-        String path = "logs." + System.currentTimeMillis();
+        String path = "logs." + System.currentTimeMillis() + "-" + player.getUniqueId().toString().substring(0, 8);
         config.set(path + ".player", player.getName());
         config.set(path + ".amount", card.cardPrice());
         config.set(path + ".type", card.cardType());
-        config.set(path + ".serial", card.cardSerial());
-        config.set(path + ".pin", card.cardPin());
         config.set(path + ".status", "SUCCESS");
         config.set(path + ".date", System.currentTimeMillis());
         save();
@@ -46,9 +49,10 @@ public class Flatfile implements DatabaseType {
     @Override
     public int getPlayerTotalCharged(Player player) {
         int total = 0;
-        if (config.getConfigurationSection("logs") == null) return 0;
-        for (String key : config.getConfigurationSection("logs").getKeys(false)) {
-            if (config.getString("logs." + key + ".player").equalsIgnoreCase(player.getName())) {
+        ConfigurationSection logs = config.getConfigurationSection("logs");
+        if (logs == null) return 0;
+        for (String key : logs.getKeys(false)) {
+            if (player.getName().equalsIgnoreCase(config.getString("logs." + key + ".player", ""))) {
                 total += config.getInt("logs." + key + ".amount");
             }
         }
@@ -58,12 +62,12 @@ public class Flatfile implements DatabaseType {
     @Override
     public List<Transaction> transactions() {
         List<Transaction> list = new ArrayList<>();
-        if (config.getConfigurationSection("logs") == null) return list;
-        for (String key : config.getConfigurationSection("logs").getKeys(false)) {
-            String player = config.getString("logs." + key + ".player");
-            int amount = config.getInt("logs." + key + ".amount");
-            long date = config.getLong("logs." + key + ".date");
-            list.add(new Transaction(player, amount, new Date(date)));
+        ConfigurationSection logs = config.getConfigurationSection("logs");
+        if (logs == null) return list;
+        for (String key : logs.getKeys(false)) {
+            list.add(new Transaction(config.getString("logs." + key + ".player"),
+                    config.getInt("logs." + key + ".amount"),
+                    new Date(config.getLong("logs." + key + ".date"))));
         }
         return list;
     }
@@ -71,29 +75,17 @@ public class Flatfile implements DatabaseType {
     @Override
     public List<Transaction> transactions(Date start, Date end) {
         List<Transaction> list = new ArrayList<>();
-        if (config.getConfigurationSection("logs") == null) return list;
-        for (String key : config.getConfigurationSection("logs").getKeys(false)) {
-            long dateLong = config.getLong("logs." + key + ".date");
-            Date date = new Date(dateLong);
-            if (date.after(start) && date.before(end)) {
-                String player = config.getString("logs." + key + ".player");
-                int amount = config.getInt("logs." + key + ".amount");
-                list.add(new Transaction(player, amount, date));
-            }
+        for (Transaction transaction : transactions()) {
+            Date date = transaction.getDate();
+            if (date != null && !date.before(start) && !date.after(end)) list.add(transaction);
         }
         return list;
     }
 
     @Override
-    public void disable() {
-        save();
-    }
+    public void disable() { save(); }
 
     private void save() {
-        try {
-            config.save(file);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        try { config.save(file); } catch (IOException e) { e.printStackTrace(); }
     }
 }

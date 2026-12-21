@@ -2,8 +2,8 @@ package net.napthex.listeners;
 
 import net.napthex.NapTheX;
 import net.napthex.api.Card;
-import net.napthex.internal.QueueCardStatus;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -17,60 +17,66 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class OfflineListener implements Listener {
-    private final File f;
-    private FileConfiguration fc;
+    private final File file;
+    private final FileConfiguration data;
 
     public OfflineListener() {
-        this.f = new File(NapTheX.getInstance().getDataFolder(), "offline.yml");
-        if (!f.exists()) {
-            try {
-                f.createNewFile();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+        file = new File(NapTheX.getInstance().getDataFolder(), "offline.yml");
+        if (!file.exists()) {
+            try { file.createNewFile(); } catch (IOException e) { e.printStackTrace(); }
         }
-        this.fc = YamlConfiguration.loadConfiguration(f);
+        data = YamlConfiguration.loadConfiguration(file);
+        migrateLegacyEntries();
     }
 
     public void add(Card card) {
-        List<String> list = fc.getStringList(card.player());
-        // Simple format: amount|type|serial|pin
-        list.add(card.cardPrice() + "|" + card.cardType() + "|" + card.cardSerial() + "|" + card.cardPin());
-        fc.set(card.player(), list);
+        List<String> entries = data.getStringList(card.player());
+        // Only retain the approved amount and card type. Never persist PIN or serial.
+        entries.add(card.cardPrice() + "|" + card.cardType());
+        data.set(card.player(), entries);
+        save();
+    }
+
+    private void migrateLegacyEntries() {
+        for (String playerName : new ArrayList<>(data.getKeys(false))) {
+            List<String> safeEntries = new ArrayList<>();
+            for (String entry : data.getStringList(playerName)) {
+                String[] parts = entry.split("\\|", -1);
+                if (parts.length >= 2) {
+                    try {
+                        int amount = Integer.parseInt(parts[0]);
+                        if (amount > 0) safeEntries.add(amount + "|" + parts[1]);
+                    } catch (NumberFormatException ignored) { }
+                }
+            }
+            data.set(playerName, safeEntries.isEmpty() ? null : safeEntries);
+        }
         save();
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        if (fc.contains(player.getName())) {
-            List<String> list = fc.getStringList(player.getName());
-            for (String s : list) {
-                String[] split = s.split("\\|");
-                if (split.length >= 4) {
-                    int amount = Integer.parseInt(split[0]);
-                    Card card = new Card()
-                            .player(player.getName())
-                            .cardPrice(amount)
-                            .cardType(split[1])
-                            .cardSerial(split[2])
-                            .cardPin(split[3]);
-                    
-                    Bukkit.getScheduler().runTaskLater(NapTheX.getInstance(), () -> {
-                        NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
-                    }, 20L);
-                }
-            }
-            fc.set(player.getName(), null);
-            save();
+        List<String> entries = data.getStringList(player.getName());
+        if (entries.isEmpty()) return;
+        data.set(player.getName(), null);
+        save();
+
+        for (String entry : entries) {
+            String[] parts = entry.split("\\|", -1);
+            if (parts.length < 2) continue;
+            try {
+                int amount = Integer.parseInt(parts[0]);
+                if (amount <= 0) continue;
+                Card card = new Card().player(player.getName()).cardPrice(amount).cardType(parts[1]);
+                Bukkit.getScheduler().runTaskLater(NapTheX.getInstance(), () -> {
+                    if (player.isOnline()) NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
+                }, 20L);
+            } catch (NumberFormatException ignored) { }
         }
     }
 
     private void save() {
-        try {
-            fc.save(f);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        try { data.save(file); } catch (IOException e) { e.printStackTrace(); }
     }
 }
