@@ -10,28 +10,36 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
-public class Debug {
+public final class Debug {
+    private Debug() {
+    }
+
     public static void write(String msg) {
-        msg = msg.trim();
+        String safeMessage = msg == null ? "" : msg.trim();
         Date date = new Date();
-        SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss dd/MM/yyyy");
+        SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss dd/MM/yyyy");
         File file = new File(NapTheX.getInstance().getDataFolder(), "debug.txt");
-        if (!file.exists()) {
-            file.getParentFile().mkdirs();
+        if (!file.getParentFile().exists() && !file.getParentFile().mkdirs()) {
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Could not create debug directory.");
+            return;
         }
-        try (BufferedWriter bw = new BufferedWriter(new FileWriter(file, true))) {
-            bw.append("[").append(sdf.format(date)).append("]").append(msg);
-            bw.newLine();
-            bw.flush();
-        } catch (IOException e) {
-            e.printStackTrace();
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(file, true))) {
+            writer.append("[").append(format.format(date)).append("] ").append(safeMessage);
+            writer.newLine();
+        } catch (IOException ex) {
+            NapTheX.getInstance().getLogger().warning("[NapTheX] Could not write debug log: "
+                    + ex.getClass().getSimpleName());
         }
     }
 
     public static void write(String msg, Card card) {
-        String fullMsg = String.format("%s (Player: %s, Type: %s, Price: %d, Serial: %s, Pin: %s, TransID: %s, InternalID: %s)",
-                msg.trim(), card.player(), card.cardType(), card.cardPrice(), card.SERIAL(), card.PIN(), card.transID(), card.internalID());
-        write(fullMsg);
-        NapTheX.getInstance().getLogger().warning(fullMsg);
+        // Never persist card PIN or serial. These are payment credentials.
+        String safeMessage = String.format(
+                "%s (Player: %s, Type: %s, Price: %d, CardData: [REDACTED], TransID: %s, InternalID: %s)",
+                msg == null ? "" : msg.trim(),
+                card.player(), card.cardType(), card.cardPrice(),
+                card.transID(), card.internalID());
+        write(safeMessage);
+        NapTheX.getInstance().getLogger().info(safeMessage);
     }
 }
