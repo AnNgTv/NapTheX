@@ -33,21 +33,34 @@ public class NapTheX extends JavaPlugin {
         Language.saveDefault();
         DonateMilestone.saveDefault();
 
+        if (getCommand("napthe") == null || getCommand("napthex") == null) {
+            getLogger().severe("Required commands are missing from plugin.yml. Disabling NapTheX.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+
         getCommand("napthe").setExecutor(new NaptheCmd());
         getCommand("napthex").setExecutor(new NaptheXCmd());
 
         Bukkit.getPluginManager().registerEvents(new ChatMenu(), this);
         Bukkit.getPluginManager().registerEvents(new AnvilMenu_seripin(), this);
         Bukkit.getPluginManager().registerEvents(new MilestonesListener(), this);
-        
+
         offlineListener = new OfflineListener();
         Bukkit.getPluginManager().registerEvents(offlineListener, this);
         Bukkit.getPluginManager().registerEvents(new UpdateChecker(), this);
 
         if (Config.SQLEnable()) {
             MySQL mysql = new MySQL();
-            mysql.init();
-            database = new Database(mysql);
+            try {
+                mysql.init();
+                database = new Database(mysql);
+                getLogger().info("MySQL database connected.");
+            } catch (RuntimeException ex) {
+                getLogger().severe("MySQL initialization failed (" + ex.getClass().getSimpleName()
+                        + "). Falling back to local YAML storage.");
+                database = new Database(new Flatfile());
+            }
         } else {
             database = new Database(new Flatfile());
         }
@@ -58,18 +71,25 @@ public class NapTheX extends JavaPlugin {
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             try {
                 new NapTheXPlaceholder(this).register();
-            } catch (Exception ignored) {}
+            } catch (Exception ex) {
+                getLogger().warning("PlaceholderAPI integration could not be registered: "
+                        + ex.getClass().getSimpleName());
+            }
         }
+        getLogger().info("NapTheX enabled.");
     }
 
     @Override
     public void onDisable() {
+        if (queueCardStatus != null) queueCardStatus.shutdown();
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "papi unregister ntx");
         }
         if (database != null) {
             database.disable();
+            database = null;
         }
+        instance = null;
     }
 
     public static NapTheX getInstance() {
