@@ -34,7 +34,7 @@ public class OfflineListener implements Listener {
         // Only retain the approved amount and card type. Never persist PIN or serial.
         String transactionId = card.transID() == null ? "" : card.transID();
         if (!transactionId.matches("[A-Za-z0-9_-]{1,120}")) transactionId = "";
-        entries.add(card.cardPrice() + "|" + card.cardType() + "|" + transactionId);
+        entries.add(card.cardPrice() + "|" + card.cardType() + "|" + transactionId + "|" + card.internalID());
         data.set(card.player(), entries);
         save();
     }
@@ -50,7 +50,9 @@ public class OfflineListener implements Listener {
                         if (amount > 0) {
                             String transactionId = parts.length >= 3 ? parts[2] : "";
                             if (!transactionId.matches("[A-Za-z0-9_-]{1,120}")) transactionId = "";
-                            safeEntries.add(amount + "|" + parts[1] + "|" + transactionId);
+                            String internalId = parts.length >= 4 ? parts[3] : "";
+                            if (!internalId.matches("[A-Za-z0-9_-]{1,120}")) internalId = "";
+                            safeEntries.add(amount + "|" + parts[1] + "|" + transactionId + "|" + internalId);
                         }
                     } catch (NumberFormatException ignored) { }
                 }
@@ -65,9 +67,6 @@ public class OfflineListener implements Listener {
         Player player = event.getPlayer();
         List<String> entries = data.getStringList(player.getName());
         if (entries.isEmpty()) return;
-        data.set(player.getName(), null);
-        save();
-
         for (String entry : entries) {
             String[] parts = entry.split("\\|", -1);
             if (parts.length < 2) continue;
@@ -75,10 +74,16 @@ public class OfflineListener implements Listener {
                 int amount = Integer.parseInt(parts[0]);
                 if (amount <= 0) continue;
                 String transactionId = parts.length >= 3 ? parts[2] : "0";
+                String internalId = parts.length >= 4 ? parts[3] : "";
                 Card card = new Card().player(player.getName()).cardPrice(amount)
-                        .cardType(parts[1]).transID(transactionId);
+                        .cardType(parts[1]).transID(transactionId).internalID(internalId);
                 Bukkit.getScheduler().runTaskLater(NapTheX.getInstance(), () -> {
-                    if (player.isOnline()) NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
+                    if (!player.isOnline()) return;
+                    NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
+                    List<String> remaining = data.getStringList(player.getName());
+                    remaining.remove(entry);
+                    data.set(player.getName(), remaining.isEmpty() ? null : remaining);
+                    save();
                 }, 20L);
             } catch (NumberFormatException ignored) { }
         }
