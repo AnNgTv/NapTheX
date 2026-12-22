@@ -36,10 +36,27 @@ public class NaptheCmd implements CommandExecutor, TabCompleter {
 
         Player player = (Player) sender;
 
-        // Chức năng nạp Bank
+        // Chuyển khoản qua SePay, xác nhận tập trung tại backend NIGHTMARE.
         if (args.length == 1 && args[0].equalsIgnoreCase("bank")) {
-            player.sendMessage(Language.get("bank_prompt_amount"));
-            ChatMenu.setPromptBank(player);
+            TextComponent wallet = new TextComponent("§a§l[NẠP VÀO VÍ WEBSITE] ");
+            wallet.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/napthe bank wallet"));
+            TextComponent points = new TextComponent("§e§l[NẠP POINT TRỰC TIẾP]");
+            points.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/napthe bank points"));
+            player.sendMessage("§6§l[NIGHTMARE] §fChọn nơi nhận tiền nạp:");
+            player.spigot().sendMessage(wallet, points);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("bank")) {
+            String destination = args[1].toLowerCase(Locale.ROOT);
+            if (!"wallet".equals(destination) && !"points".equals(destination)) {
+                player.sendMessage("§cLựa chọn không hợp lệ. Dùng /napthe bank.");
+                return true;
+            }
+            if (!Config.backendSyncEnabled()) {
+                player.sendMessage("§cThanh toán SePay chưa được cấu hình. Hãy liên hệ staff.");
+                return true;
+            }
+            ChatMenu.setPromptBank(player, destination);
             return true;
         }
 
@@ -147,6 +164,9 @@ public class NaptheCmd implements CommandExecutor, TabCompleter {
             List<String> sub = new ArrayList<>(Config.cardList());
             sub.add("bank");
             return sub;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("bank")) {
+            return Arrays.asList("wallet", "points");
         }
         return Collections.emptyList();
     }

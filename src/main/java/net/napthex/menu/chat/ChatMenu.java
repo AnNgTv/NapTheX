@@ -4,6 +4,7 @@ import net.napthex.NapTheX;
 import net.napthex.api.Card;
 import net.napthex.api.NapTheXAPI;
 import net.napthex.config.Language;
+import net.napthex.integration.SePayBankPayment;
 import net.napthex.utils.Task;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -20,19 +21,19 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ChatMenu implements Listener {
     private static final Map<UUID, String> cardPrompts = new ConcurrentHashMap<>();
-    private static final Map<UUID, Boolean> bankPrompts = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> bankPrompts = new ConcurrentHashMap<>();
 
     public static void prompt(Player player) {
         cardPrompts.put(player.getUniqueId(), "seri");
         player.sendMessage(Language.get("chat_nhap_seri"));
     }
 
-    public static void setPromptBank(Player player) {
+    public static void setPromptBank(Player player, String destination) {
         if (!NapTheX.getInstance().getConfig().getBoolean("bank-transfer.enable", false)) {
             player.sendMessage("§cNạp ngân hàng hiện đang tắt.");
             return;
         }
-        bankPrompts.put(player.getUniqueId(), true);
+        bankPrompts.put(player.getUniqueId(), destination);
         player.sendMessage("§eNhập số tiền muốn nạp. Gõ 'huy' để hủy.");
     }
 
@@ -65,11 +66,14 @@ public class ChatMenu implements Listener {
                 int amount = Integer.parseInt(message.trim());
                 int maxAmount = NapTheX.getInstance().getConfig()
                         .getInt("bank-transfer.max-amount", 5000000);
-                if (amount <= 0 || amount > maxAmount) throw new NumberFormatException();
-                bankPrompts.remove(id);
-                showBankInfo(player, amount);
+                if (amount <= 0 || amount > maxAmount ||
+                        !(amount == 10000 || amount == 20000 || amount == 50000 ||
+                          amount == 100000 || amount == 200000 || amount == 500000 ||
+                          amount == 1000000)) throw new NumberFormatException();
+                String destination = bankPrompts.remove(id);
+                SePayBankPayment.createOrder(player, amount, destination);
             } catch (NumberFormatException ex) {
-                player.sendMessage(Language.get("bank_invalid_amount"));
+                player.sendMessage("§cMệnh giá hỗ trợ: 10k, 20k, 50k, 100k, 200k, 500k, 1.000k.");
                 player.sendMessage("§7Nhập lại số tiền hoặc gõ 'huy' để hủy.");
             }
             return;
