@@ -22,11 +22,11 @@ mysql:
   password: root
   database: napthe
 
-# Đồng bộ giao dịch đã được duyệt sang backend NIGHTMARE.
-# Dùng cùng giá trị PLUGIN_SHARED_KEY trong biến môi trường backend.
+# Kết nối thanh toán Minecraft với backend NIGHTMARE + SePay.
+# Chỉ bật enable sau khi đã đặt PLUGIN_SHARED_KEY trên Render và nhập đúng shared-key tại đây.
 backend-sync:
   enable: false
-  url: "https://YOUR-API-DOMAIN"
+  url: "https://minecraftrechargebackend.onrender.com"
   shared-key: ""
 
 # Thời gian mà placeholder cập nhật, tính theo tick (20 tick = 1s)
@@ -36,6 +36,8 @@ placeholder_update: 300
 #Ví dụ: /napthe Viettel 10000 seri pin
 fastcmd: true
 
+# Cấu hình menu nạp ngân hàng. Khi backend-sync bật, QR và nội dung chuyển khoản
+# được tạo từ đơn thanh toán backend; QR tĩnh không tự xác nhận giao dịch.
 # Cấu hình nạp qua ngân hàng
 bank-transfer:
   enable: true
