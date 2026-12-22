@@ -6,6 +6,7 @@ import net.napthex.api.Card;
 import net.napthex.config.Config;
 import net.napthex.config.Language;
 import net.napthex.utils.Debug;
+import net.napthex.integration.BackendSync;
 import net.napthex.utils.Task;
 import net.napthex.utils.Utils;
 import org.bukkit.Bukkit;
@@ -140,15 +141,21 @@ public class QueueCardStatus {
     }
 
     public void chargeSuccess(Player player, Card card) {
+        chargeSuccess(player, card, null);
+    }
+
+    public void chargeSuccess(Player player, Card card, Runnable afterDispatch) {
         List<String> commands = NapTheX.getInstance().getConfig()
                 .getStringList("card.command." + card.cardPrice());
         if (commands.isEmpty()) {
             Bukkit.getLogger().warning("[NapTheX] No rewards configured for price: " + card.cardPrice());
-        } else {
-            Task.sync(() -> {
-                for (String cmd : commands) Utils.dispatchCommand(player, cmd);
-            });
         }
+        Task.sync(() -> {
+            for (String cmd : commands) Utils.dispatchCommand(player, cmd);
+            // Send only after the reward command batch has been dispatched on the server thread.
+            BackendSync.sync(player, card);
+            if (afterDispatch != null) afterDispatch.run();
+        });
 
         if (NapTheX.getDatabase() != null) {
             NapTheX.getDatabase().writeLog(player, card);

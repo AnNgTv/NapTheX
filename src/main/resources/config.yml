@@ -22,6 +22,13 @@ mysql:
   password: root
   database: napthe
 
+# Đồng bộ giao dịch đã được duyệt sang backend NIGHTMARE.
+# Dùng cùng giá trị PLUGIN_SHARED_KEY trong biến môi trường backend.
+backend-sync:
+  enable: false
+  url: "https://YOUR-API-DOMAIN"
+  shared-key: ""
+
 # Thời gian mà placeholder cập nhật, tính theo tick (20 tick = 1s)
 placeholder_update: 300
 

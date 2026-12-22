@@ -9,6 +9,7 @@ import net.napthex.database.Database;
 import net.napthex.database.a.Flatfile;
 import net.napthex.database.a.MySQL;
 import net.napthex.internal.QueueCardStatus;
+import net.napthex.integration.BackendSync;
 import net.napthex.listeners.MilestonesListener;
 import net.napthex.listeners.OfflineListener;
 import net.napthex.menu.anvil.AnvilMenu_seripin;
@@ -30,6 +31,7 @@ public class NapTheX extends JavaPlugin {
         instance = this;
         NAPTHEXTOP = new NapTheXTop();
         saveDefaultConfig();
+        BackendSync.start();
         Language.saveDefault();
         DonateMilestone.saveDefault();
 
@@ -82,6 +84,7 @@ public class NapTheX extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        BackendSync.stop();
         if (queueCardStatus != null) queueCardStatus.shutdown();
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "papi unregister ntx");
