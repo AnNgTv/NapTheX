@@ -15,6 +15,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 public class OfflineListener implements Listener {
     private final File file;
@@ -42,7 +44,9 @@ public class OfflineListener implements Listener {
     private void migrateLegacyEntries() {
         for (String playerName : new ArrayList<>(data.getKeys(false))) {
             List<String> safeEntries = new ArrayList<>();
+            int entryIndex = 0;
             for (String entry : data.getStringList(playerName)) {
+                int stableIndex = entryIndex++;
                 String[] parts = entry.split("\\|", -1);
                 if (parts.length >= 2) {
                     try {
@@ -51,7 +55,10 @@ public class OfflineListener implements Listener {
                             String transactionId = parts.length >= 3 ? parts[2] : "";
                             if (!transactionId.matches("[A-Za-z0-9_-]{1,120}")) transactionId = "";
                             String internalId = parts.length >= 4 ? parts[3] : "";
-                            if (!internalId.matches("[A-Za-z0-9_-]{1,120}")) internalId = "";
+                            if (!internalId.matches("[A-Za-z0-9_-]{1,120}")) {
+                                internalId = UUID.nameUUIDFromBytes((playerName + "|" + entry + "|" + stableIndex)
+                                        .getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
+                            }
                             safeEntries.add(amount + "|" + parts[1] + "|" + transactionId + "|" + internalId);
                         }
                     } catch (NumberFormatException ignored) { }
