@@ -5,7 +5,6 @@ import net.napthex.api.Card;
 import net.napthex.api.CardPrice;
 import net.napthex.api.NapTheXAPI;
 import net.napthex.config.Config;
-import net.napthex.integration.SePayBankPayment;
 import net.napthex.config.Language;
 import net.napthex.menu.chat.ChatMenu;
 import net.napthex.utils.Task;
