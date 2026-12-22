@@ -90,6 +90,7 @@ public final class BackendSync {
     }
 
     private static void deliverNext() throws Exception {
+        if (!Config.backendSyncEnabled()) return;
         String id = null;
         JsonObject payload = null;
         synchronized (LOCK) {
