@@ -79,11 +79,12 @@ public class OfflineListener implements Listener {
                         .cardType(parts[1]).transID(transactionId).internalID(internalId);
                 Bukkit.getScheduler().runTaskLater(NapTheX.getInstance(), () -> {
                     if (!player.isOnline()) return;
-                    NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
-                    List<String> remaining = data.getStringList(player.getName());
-                    remaining.remove(entry);
-                    data.set(player.getName(), remaining.isEmpty() ? null : remaining);
-                    save();
+                    NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card, () -> {
+                        List<String> remaining = data.getStringList(player.getName());
+                        remaining.remove(entry);
+                        data.set(player.getName(), remaining.isEmpty() ? null : remaining);
+                        save();
+                    });
                 }, 20L);
             } catch (NumberFormatException ignored) { }
         }
