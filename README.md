@@ -29,12 +29,12 @@ NapTheX có thể gửi lịch sử giao dịch đã được nhà cung cấp x�
    ```yaml
    backend-sync:
      enable: true
-     url: "https://minecraftrechargebackend.onrender.com"
+     url: "https://YOUR-API-DOMAIN"
      shared-key: "CUNG_GIA_TRI_VOI_PLUGIN_SHARED_KEY"
    ```
 3. Khởi động lại server Minecraft.
 
-Dữ liệu được gửi qua HTTPS tới `/internal/plugin/napthex/recharges`. Backend ghi giao dịch theo mã idempotency, sau đó dùng chung dữ liệu cho hồ sơ người chơi, lịch sử nạp, bảng xếp hạng, trang quản trị và thông báo Discord. Nếu backend tạm thời không khả dụng, plugin vẫn giữ kết quả nạp trong hệ thống cục bộ và ghi cảnh báo để quản trị viên kiểm tra.
+Dữ liệu được gửi qua HTTPS tới `/internal/plugin/napthex/recharges`. Backend ghi giao dịch theo mã idempotency, sau đó dùng chung dữ liệu cho hồ sơ người chơi, lịch sử nạp, bảng xếp hạng, trang quản trị và thông báo Discord. Nếu backend tạm thời không khả dụng, giao dịch sẽ được giữ trong hàng đợi đồng bộ bền vững của plugin và tự thử lại khi backend hoạt động trở lại.
 
 ## 💻 Lệnh & Quyền hạn
 
