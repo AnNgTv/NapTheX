@@ -57,6 +57,18 @@ public class Config {
         return NapTheX.getInstance().getConfig().getString("mysql.database", "");
     }
 
+    public static boolean backendSyncEnabled() {
+        return NapTheX.getInstance().getConfig().getBoolean("backend-sync.enable", false);
+    }
+
+    public static String backendSyncUrl() {
+        return NapTheX.getInstance().getConfig().getString("backend-sync.url", "").trim();
+    }
+
+    public static String backendSyncKey() {
+        return NapTheX.getInstance().getConfig().getString("backend-sync.shared-key", "").trim();
+    }
+
     public static int placeholderUpdate() {
         return NapTheX.getInstance().getConfig().getInt("placeholder_update", 300);
     }
