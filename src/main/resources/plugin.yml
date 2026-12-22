@@ -1,7 +1,7 @@
 name: NapTheX
 author: DuongZX
 main: net.napthex.NapTheX
-version: '1.0.0'
+version: '1.0.1'
 website: 'https://thesieutoc.net'
 softdepend:
   - PlaceholderAPI
