@@ -45,6 +45,7 @@ public class Card {
     public String callbackMessage() { return callbackMessage; }
 
     public Card player(String player) { this.player = player; return this; }
+    public Card internalID(String internalID) { if (internalID != null && internalID.matches("[A-Za-z0-9_-]{1,120}")) this.internalID = internalID; return this; }
     public Card transID(String transID) { this.transID = transID; return this; }
     public Card cardType(String cardType) { this.cardType = cardType; return this; }
     public Card cardPrice(int cardPrice) { this.cardPrice = cardPrice; return this; }
