@@ -24,7 +24,7 @@ public class MySQL implements DatabaseType {
     public void init() {
         HikariConfig hikariConfig = new HikariConfig();
         hikariConfig.setJdbcUrl("jdbc:mysql://" + Config.SQLHost() + ":" + Config.SQLPort()
-                + "/" + Config.SQLDatabase() + "?useSSL=true&requireSSL=true");
+                + "/" + Config.SQLDatabase() + "?sslMode=PREFERRED");
         hikariConfig.setDriverClassName("com.mysql.cj.jdbc.Driver");
         hikariConfig.setUsername(Config.SQLUser());
         hikariConfig.setPassword(Config.SQLPassword());
