@@ -69,42 +69,49 @@ public final class SePayBankPayment {
     }
 
     private static void watchOrder(String username, String id, String destination) {
-        boolean paymentAnnounced = false;
-        for (int i = 0; i < 360; i++) {
+        pollOrder(username, id, destination, 0, false);
+    }
+
+    // Schedule each HTTPS poll independently. Never park an async worker with Thread.sleep.
+    private static void pollOrder(String username, String id, String destination,
+                                  int attempt, boolean paymentAnnounced) {
+        if (attempt >= 360) {
+            send(username, "§eĐơn vẫn có thể được xử lý trên backend. Kiểm tra lịch sử giao dịch trên website NIGHTMARE.");
+            return;
+        }
+        Task.async(() -> {
+            boolean announced = paymentAnnounced;
             try {
-                Thread.sleep(5000L);
                 JsonObject response = request("GET", "/internal/plugin/payments/orders/" + id, null);
-                if (!"success".equals(response.get("status").getAsString())) continue;
-                JsonObject order = response.getAsJsonObject("order");
-                String status = order.get("status").getAsString();
-                if ("expired".equals(status)) {
-                    send(username, "§cĐơn thanh toán đã hết hạn. Hãy tạo đơn mới.");
-                    return;
-                }
-                if ("needs_review".equals(status)) {
-                    send(username, "§cGiao dịch cần staff kiểm tra. Vui lòng liên hệ hỗ trợ.");
-                    return;
-                }
-                if ("paid".equals(status) && !paymentAnnounced) {
-                    paymentAnnounced = true;
-                    send(username, "§aSePay đã xác nhận tiền. Đang xử lý phần thưởng...");
-                }
-                if ("fulfilled".equals(status)) {
-                    if ("wallet".equals(destination)) {
-                        send(username, "§aĐã nạp tiền vào ví NIGHTMARE thành công. Dùng website để đổi sang Point khi cần.");
-                    } else {
-                        send(username, "§aĐã hoàn tất nạp Point vào Minecraft!");
+                if ("success".equals(response.get("status").getAsString())) {
+                    JsonObject order = response.getAsJsonObject("order");
+                    String status = order.get("status").getAsString();
+                    if ("expired".equals(status)) {
+                        send(username, "§cĐơn thanh toán đã hết hạn. Nếu đã chuyển tiền, liên hệ staff để đối soát.");
+                        return;
                     }
-                    return;
+                    if ("needs_review".equals(status)) {
+                        send(username, "§cGiao dịch cần staff kiểm tra và đối soát. Vui lòng liên hệ hỗ trợ.");
+                        return;
+                    }
+                    if ("paid".equals(status) && !announced) {
+                        announced = true;
+                        send(username, "§aSePay đã xác nhận tiền. Đang xử lý phần thưởng...");
+                    }
+                    if ("fulfilled".equals(status)) {
+                        if ("wallet".equals(destination)) {
+                            send(username, "§aĐã nạp tiền vào ví NIGHTMARE thành công. Dùng website để đổi sang Point khi cần.");
+                        } else {
+                            send(username, "§aĐã hoàn tất nạp Point vào Minecraft!");
+                        }
+                        return;
+                    }
                 }
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return;
             } catch (Exception ex) {
                 NapTheX.getInstance().getLogger().warning("[NapTheX] SePay status check temporarily failed.");
             }
-        }
-        send(username, "§eĐơn vẫn có thể được xử lý trên backend. Kiểm tra lịch sử giao dịch trên website NIGHTMARE.");
+            pollOrder(username, id, destination, attempt + 1, announced);
+        }, 100);
     }
 
     private static JsonObject request(String method, String path, JsonObject body) throws Exception {
