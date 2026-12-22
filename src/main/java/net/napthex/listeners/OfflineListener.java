@@ -32,7 +32,9 @@ public class OfflineListener implements Listener {
     public void add(Card card) {
         List<String> entries = data.getStringList(card.player());
         // Only retain the approved amount and card type. Never persist PIN or serial.
-        entries.add(card.cardPrice() + "|" + card.cardType());
+        String transactionId = card.transID() == null ? "" : card.transID();
+        if (!transactionId.matches("[A-Za-z0-9_-]{1,120}")) transactionId = "";
+        entries.add(card.cardPrice() + "|" + card.cardType() + "|" + transactionId);
         data.set(card.player(), entries);
         save();
     }
@@ -45,7 +47,11 @@ public class OfflineListener implements Listener {
                 if (parts.length >= 2) {
                     try {
                         int amount = Integer.parseInt(parts[0]);
-                        if (amount > 0) safeEntries.add(amount + "|" + parts[1]);
+                        if (amount > 0) {
+                            String transactionId = parts.length >= 3 ? parts[2] : "";
+                            if (!transactionId.matches("[A-Za-z0-9_-]{1,120}")) transactionId = "";
+                            safeEntries.add(amount + "|" + parts[1] + "|" + transactionId);
+                        }
                     } catch (NumberFormatException ignored) { }
                 }
             }
@@ -68,7 +74,9 @@ public class OfflineListener implements Listener {
             try {
                 int amount = Integer.parseInt(parts[0]);
                 if (amount <= 0) continue;
-                Card card = new Card().player(player.getName()).cardPrice(amount).cardType(parts[1]);
+                String transactionId = parts.length >= 3 ? parts[2] : "0";
+                Card card = new Card().player(player.getName()).cardPrice(amount)
+                        .cardType(parts[1]).transID(transactionId);
                 Bukkit.getScheduler().runTaskLater(NapTheX.getInstance(), () -> {
                     if (player.isOnline()) NapTheX.getInstance().getQueueCardStatus().chargeSuccess(player, card);
                 }, 20L);
