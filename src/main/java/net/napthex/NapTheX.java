@@ -58,8 +58,9 @@ public class NapTheX extends JavaPlugin {
                 getLogger().info("MySQL database connected.");
             } catch (RuntimeException ex) {
                 getLogger().severe("MySQL initialization failed (" + ex.getClass().getSimpleName()
-                        + "). Falling back to local YAML storage.");
-                database = new Database(new Flatfile());
+                        + "). NapTheX will disable itself to prevent splitting history across databases.");
+                Bukkit.getPluginManager().disablePlugin(this);
+                return;
             }
         } else {
             database = new Database(new Flatfile());
