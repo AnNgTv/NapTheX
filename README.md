@@ -20,6 +20,22 @@ NapTheX là một plugin Minecraft mạnh mẽ hỗ trợ tích hợp hệ thố
 4. Cấu hình các lệnh phần thưởng trong `config.yml` và mốc nạp trong `milestone.yml`.
 5. Sử dụng `/ntx reload` để cập nhật cấu hình.
 
+## 🔗 Đồng bộ NIGHTMARE Website & Discord
+
+NapTheX có thể gửi lịch sử giao dịch đã được nhà cung cấp xác nhận và plugin đã xử lý thành công sang backend NIGHTMARE. Plugin không gửi PIN hoặc serial thẻ.
+
+1. Trong môi trường backend, đặt `PLUGIN_SHARED_KEY` thành một chuỗi bí mật đủ dài.
+2. Trong `plugins/NapTheX/config.yml`, cấu hình:
+   ```yaml
+   backend-sync:
+     enable: true
+     url: "https://minecraftrechargebackend.onrender.com"
+     shared-key: "CUNG_GIA_TRI_VOI_PLUGIN_SHARED_KEY"
+   ```
+3. Khởi động lại server Minecraft.
+
+Dữ liệu được gửi qua HTTPS tới `/internal/plugin/napthex/recharges`. Backend ghi giao dịch theo mã idempotency, sau đó dùng chung dữ liệu cho hồ sơ người chơi, lịch sử nạp, bảng xếp hạng, trang quản trị và thông báo Discord. Nếu backend tạm thời không khả dụng, plugin vẫn giữ kết quả nạp trong hệ thống cục bộ và ghi cảnh báo để quản trị viên kiểm tra.
+
 ## 💻 Lệnh & Quyền hạn
 
 | Lệnh | Mô tả | Quyền |
