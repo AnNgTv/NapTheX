@@ -141,6 +141,10 @@ public class QueueCardStatus {
     }
 
     public void chargeSuccess(Player player, Card card) {
+        chargeSuccess(player, card, null);
+    }
+
+    public void chargeSuccess(Player player, Card card, Runnable afterDispatch) {
         List<String> commands = NapTheX.getInstance().getConfig()
                 .getStringList("card.command." + card.cardPrice());
         if (commands.isEmpty()) {
@@ -150,6 +154,7 @@ public class QueueCardStatus {
             for (String cmd : commands) Utils.dispatchCommand(player, cmd);
             // Send only after the reward command batch has been dispatched on the server thread.
             BackendSync.sync(player, card);
+            if (afterDispatch != null) afterDispatch.run();
         });
 
         if (NapTheX.getDatabase() != null) {
