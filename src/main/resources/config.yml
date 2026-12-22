@@ -26,7 +26,7 @@ mysql:
 # Dùng cùng giá trị PLUGIN_SHARED_KEY trong biến môi trường backend.
 backend-sync:
   enable: false
-  url: "https://minecraftrechargebackend.onrender.com"
+  url: "https://YOUR-API-DOMAIN"
   shared-key: ""
 
 # Thời gian mà placeholder cập nhật, tính theo tick (20 tick = 1s)
