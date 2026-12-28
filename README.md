@@ -45,12 +45,60 @@ Dữ liệu được gửi qua HTTPS tới `/internal/plugin/napthex/recharges`.
 | `/ntx top` | Cập nhật bảng xếp hạng | `napthex.admin` |
 | `/ntx version` | Kiểm tra phiên bản | `napthex.admin` |
 
-## 📊 Placeholders
+## 📊 Placeholders (PlaceholderAPI)
 
-- `%ntx_total_alltime%`: Tổng số tiền đã nạp toàn bộ thời gian.
-- `%ntx_total_daily%`: Tổng số tiền đã nạp trong ngày.
-- `%ntx_top_name_1%`: Tên người chơi đứng đầu bảng xếp hạng.
-- `%ntx_top_value_1%`: Số tiền của người chơi đứng đầu bảng xếp hạng.
+NapTheX đăng ký expansion với identifier `ntx`. Các placeholder dưới đây được xác nhận theo mã nguồn `NapTheXPlaceholder` và `NapTheXTop`.
+
+### Tổng nạp
+
+| Placeholder | Mô tả |
+| :--- | :--- |
+| `%ntx_total_alltime%` | Tổng giá trị giao dịch nạp trong toàn bộ thời gian |
+| `%ntx_total_daily%` | Tổng giá trị giao dịch trong ngày hiện tại |
+| `%ntx_total_weekly%` | Tổng giá trị giao dịch trong tuần hiện tại |
+| `%ntx_total_monthly%` | Tổng giá trị giao dịch trong tháng hiện tại |
+| `%ntx_total_year%` | Tổng giá trị giao dịch trong năm hiện tại |
+
+### Bảng xếp hạng
+
+Cú pháp:
+
+- `%ntx_top_<period>_name_<rank>%`: Tên người chơi ở thứ hạng tương ứng.
+- `%ntx_top_<period>_value_<rank>%`: Tổng giá trị giao dịch của người chơi ở thứ hạng tương ứng.
+
+Các giá trị `<period>` được hỗ trợ:
+
+| Kỳ | Giá trị |
+| :--- | :--- |
+| Toàn thời gian | `alltime` |
+| Ngày | `daily` |
+| Tuần | `weekly` |
+| Tháng | `monthly` |
+| Năm | `year` |
+
+`<rank>` là thứ hạng từ `1` đến `10`.
+
+Ví dụ:
+
+```text
+%ntx_top_alltime_name_1%
+%ntx_top_alltime_value_1%
+%ntx_top_daily_name_1%
+%ntx_top_daily_value_1%
+%ntx_top_weekly_name_1%
+%ntx_top_weekly_value_1%
+%ntx_top_monthly_name_1%
+%ntx_top_monthly_value_1%
+%ntx_top_year_name_1%
+%ntx_top_year_value_1%
+```
+
+Lưu ý:
+
+- Cần cài PlaceholderAPI để sử dụng các placeholder.
+- Dữ liệu top được cập nhật theo chu kỳ cấu hình `placeholder-update`.
+- Nếu chưa có dữ liệu cho thứ hạng được yêu cầu, placeholder top có thể trả về nguyên trạng hoặc không có kết quả tùy cách plugin khác xử lý placeholder.
+- Các placeholder cũ `%ntx_top_name_1%` và `%ntx_top_value_1%` không được source hiện tại hỗ trợ.
 
 ## 🛠 Yêu cầu
 
