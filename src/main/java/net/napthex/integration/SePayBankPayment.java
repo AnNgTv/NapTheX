@@ -62,8 +62,11 @@ public final class SePayBankPayment {
                 });
                 watchOrder(username, id, destination);
             } catch (Exception ex) {
-                NapTheX.getInstance().getLogger().warning("[NapTheX] SePay order creation failed: " + ex.getClass().getSimpleName());
-                send(username, "§cKhông thể kết nối backend thanh toán. Vui lòng thử lại sau.");
+                String detail = ex.getMessage();
+                if (detail == null || detail.trim().isEmpty()) detail = ex.getClass().getSimpleName();
+                NapTheX.getInstance().getLogger().warning("[NapTheX] SePay order creation failed: " +
+                        ex.getClass().getSimpleName() + ": " + detail);
+                send(username, "§cKhông tạo được đơn SePay: §f" + safePlayerMessage(detail));
             }
         });
     }
@@ -144,13 +147,25 @@ public final class SePayBankPayment {
             }
             JsonObject json = new JsonParser().parse(new String(output.toByteArray(), StandardCharsets.UTF_8)).getAsJsonObject();
             if (status < 200 || status >= 300) {
-                String message = json.has("message") ? json.get("message").getAsString() : "HTTP " + status;
-                throw new IllegalStateException(message);
+                String message = json.has("message") && !json.get("message").isJsonNull()
+                        ? json.get("message").getAsString() : "Backend returned HTTP " + status;
+                throw new IllegalStateException("HTTP " + status + ": " + message);
             }
             return json;
         } finally {
             connection.disconnect();
         }
+    }
+
+    private static String safePlayerMessage(String detail) {
+        String value = detail == null ? "Lỗi không xác định." : detail;
+        // Do not echo technical internals or credentials into public chat.
+        if (value.length() > 180 || value.toLowerCase().contains("sql") ||
+                value.toLowerCase().contains("database") || value.toLowerCase().contains("secret") ||
+                value.toLowerCase().contains("token")) {
+            return "Backend từ chối yêu cầu hoặc đang gặp sự cố. Kiểm tra console để biết chi tiết.";
+        }
+        return value;
     }
 
     private static void send(String username, String message) {
